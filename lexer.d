@@ -41,6 +41,7 @@ enum TokenType {
     RETURN,
     MUT,
     CONST,
+    SHAD,
     BREAK,
     CONTINUE,
     NOBRK,
@@ -224,6 +225,9 @@ Token[] tokenize(string line) {
                     break;
                 case "const":
                     result ~= Token(TokenType.CONST);
+                    break;
+                case "shad":
+                    result ~= Token(TokenType.SHAD);
                     break;
                 case "break":
                     result ~= Token(TokenType.BREAK);
