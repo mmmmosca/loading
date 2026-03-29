@@ -44,7 +44,7 @@ struct Ternary { lexer.TokenType op; Node* condition; Node* thenExpr; Node* else
 struct Parenthesis { Node* expr; }
 struct Block { lexer.TokenType op; Node*[] items; }
 struct Variable { string id; }
-struct Assign { string id; Node* expr; bool isMut; }
+struct Assign { string id; Node* expr; bool isMut; bool isShadow; }
 struct Print { Node* expr; bool nobrk; }
 struct Input { Node* prompt; }
 struct If { lexer.TokenType op; Node* condition; Node* thenExpr; Node* elseExpr; }
@@ -197,11 +197,11 @@ Node* makeVariable(lexer.Token tok, string id) {
     return node;
 }
 
-Node* makeAssign(lexer.Token tok, string id, Node* expr, bool isMut) {
+Node* makeAssign(lexer.Token tok, string id, Node* expr, bool isMut, bool isShadow) {
     Node* node = new Node;
     node.type = NodeType.Assign;
     node.token = tok;
-    node.assign = Assign(id, expr, isMut);
+    node.assign = Assign(id, expr, isMut, isShadow);
     return node;
 }
 
@@ -610,11 +610,27 @@ Node* parseStatement(lexer.Token[] tokens, ref size_t i) {
     }
 
     bool isMut = false;
+    bool isShadow = false;
     bool hasQualifier = false;
-    if(!isAtEnd(tokens, i) && (tokens[i].type == lexer.TokenType.MUT || tokens[i].type == lexer.TokenType.CONST)) {
+    bool seenMutConst = false;
+    while(!isAtEnd(tokens, i) && 
+        (tokens[i].type == lexer.TokenType.MUT 
+        || tokens[i].type == lexer.TokenType.CONST
+        || tokens[i].type == lexer.TokenType.SHAD)) {
         hasQualifier = true;
-        if(tokens[i].type == lexer.TokenType.MUT) {
-            isMut = true;
+        if(tokens[i].type == lexer.TokenType.SHAD) {
+            if(isShadow) {
+                throw new Exception("Duplicate 'shad' qualifier");
+            }
+            isShadow = true;
+        } else {
+            if(seenMutConst) {
+                throw new Exception("Multiple mut/const qualifiers");
+            }
+            seenMutConst = true;
+            if(tokens[i].type == lexer.TokenType.MUT) {
+                isMut = true;
+            }
         }
         i++;
     }
@@ -657,17 +673,17 @@ Node* parseStatement(lexer.Token[] tokens, ref size_t i) {
                 rhs = makeObject(lvalTok, rhs);
             }
             if(lval.type == NodeType.Variable) {
-                return makeAssign(lvalTok, lval.variable.id, rhs, isMut);
+                return makeAssign(lvalTok, lval.variable.id, rhs, isMut, isShadow);
             }
             if(lval.type == NodeType.Member) {
                 if(hasQualifier) {
-                    throw new Exception("mut/const can only be used with variables");
+                    throw new Exception("mut/const/shad can only be used with variables");
                 }
                 return makeAssignMember(lvalTok, lval.member.object, lval.member.name, rhs);
             }
             if(lval.type == NodeType.Index) {
                 if(hasQualifier) {
-                    throw new Exception("mut/const can only be used with variables");
+                    throw new Exception("mut/const/shad can only be used with variables");
                 }
                 return makeAssignIndex(lvalTok, lval.index.object, lval.index.index, rhs);
             }
