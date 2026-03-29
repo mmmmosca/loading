@@ -312,8 +312,26 @@ Value lookup(string name) {
     throw new Exception("Undefined variable: " ~ name);
 }
 
-Value assign(string name, Value v, bool isMut) {
+Value assign(string name, Value v, bool isMut, bool isShadow) {
     auto stored = copyValue(v);
+    if(isShadow) {
+        if (auto p = name in scopes[$-1]) {
+            if (auto m = name in mutScopes[$-1]) {
+                if(*m) {
+                    if(isMut) {
+                        stderr.writeln("warning: re-declaring mutable variable: " ~ name);
+                    }
+                    scopes[$-1][name] = stored;
+                    return stored;
+                }
+                throw new Exception("Cannot assign to immutable variable: " ~ name);
+            }
+            throw new Exception("Cannot assign to immutable variable: " ~ name);
+        }
+        scopes[$-1][name] = stored;
+        mutScopes[$-1][name] = isMut;
+        return stored;
+    }
     for (size_t i = scopes.length; i-- > 0; ) {
         if (auto p = name in scopes[i]) {
             if (auto m = name in mutScopes[i]) {
@@ -529,7 +547,7 @@ Value eval(Node* n) {
         case parser.NodeType.Assign:
             auto id = n.assign.id;
             auto v = eval(n.assign.expr);
-            return assign(id, v, n.assign.isMut);
+            return assign(id, v, n.assign.isMut, n.assign.isShadow);
         case parser.NodeType.AssignMember:
             auto objVal = eval(n.assignMember.object);
             if(objVal.type != ValueType.Object || objVal.obj is null) {
